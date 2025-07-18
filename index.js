@@ -5,6 +5,9 @@ const app = express();
 require('dotenv').config();
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
+const admin = require("firebase-admin");
+const serviceAccount = require("./vaxin-website-firebase-adminsdk.json");
+
 const port = process.env.PORT || 3000;
 
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
@@ -27,6 +30,42 @@ const client = new MongoClient(uri, {
     deprecationErrors: true,
   }
 });
+
+
+
+
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount)
+});
+
+
+const verifyFirBaseToken = async (req, res, next) => {
+  const authHeader = req.headers?.authorization;
+
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).send({ message: 'unauthorized access' })
+  }
+
+  const token = authHeader.split(' ')[1];
+  try {
+    const decoded = await admin.auth().verifyIdToken(token)
+
+    req.decoded = decoded;
+    next();
+  }
+  catch (error) {
+    return res.status(401).send({ message: 'unauthorized access' })
+  }
+
+
+}
+
+const verifyTokenEmail = (req, res, next) => {
+  if (req.query.email !== req.decoded.email) {
+    return res.status(403).send({ message: 'Forbidden access' });
+  }
+  next();
+}
 
 async function run() {
   try {
@@ -81,6 +120,7 @@ async function run() {
       res.send(result);
     })
 
+    //Cart data post
     app.post('/cart', async (req, res) => {
       const item = req.body;
 
@@ -94,8 +134,12 @@ async function run() {
     });
 
     //cart data get
-    app.get("/cart/:email", async (req, res) => {
-      const result = await cartCollection.find({ email: req.params.email }).toArray();
+    app.get("/cart/:email", verifyFirBaseToken, verifyTokenEmail, async (req, res) => {
+      const userEmail = req.decoded.email;
+      const paramEmail = req.params.email;
+
+    
+      const result = await cartCollection.find({ email: paramEmail }).toArray();
       res.send(result);
     });
 
@@ -427,7 +471,8 @@ async function run() {
     });
 
     // user payment invoice get
-    app.get('/order/:id', async (req, res) => {
+    app.get('/order/:id', verifyFirBaseToken, async (req, res) => {
+      
       const id = req.params.id;
       const order = await orderCollection.findOne({ _id: new ObjectId(id) });
       res.send(order);

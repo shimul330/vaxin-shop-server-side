@@ -41,6 +41,7 @@ admin.initializeApp({
 
 const verifyFirBaseToken = async (req, res, next) => {
   const authHeader = req.headers?.authorization;
+  console.log(authHeader)
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).send({ message: 'unauthorized access' })
@@ -51,20 +52,36 @@ const verifyFirBaseToken = async (req, res, next) => {
     const decoded = await admin.auth().verifyIdToken(token)
 
     req.decoded = decoded;
+    console.log('✅ Decoded Firebase Email:', req.decoded?.email);
     next();
   }
   catch (error) {
+    console.error('❌ Firebase token verification failed:', error);
     return res.status(401).send({ message: 'unauthorized access' })
   }
 
 
 }
 
-const verifyTokenEmail = (req, res, next) => {
-  if (req.query.email !== req.decoded.email) {
-    return res.status(403).send({ message: 'Forbidden access' });
+// const verifyTokenEmail = (req, res, next) => {
+//   if (req.query.email !== req.decoded.email) {
+//     return res.status(403).send({ message: 'Forbidden access' });
+//   }
+//   next();
+// }
+
+const verifyAdmin = async (req, res, next) => {
+  const email = req.decoded.email;
+  console.log('🔍 Admin Check Email:', email);
+  const quary = { email }
+  const user = await usersCollection.findOne(quary);
+
+  console.log('🔍 User From DB:', user);
+
+  if (!user || user.role !== 'admin') {
+    return res.status(403).send({ message: 'forbeden acess' })
   }
-  next();
+  next()
 }
 
 async function run() {
@@ -77,6 +94,20 @@ async function run() {
     const cartCollection = client.db('vaxinDB').collection('cart');
     const orderCollection = client.db('vaxinDB').collection('order');
     const adCollection = client.db('vaxinDB').collection('ads');
+
+    const verifyAdmin = async (req, res, next) => {
+      const email = req.decoded.email;
+      console.log('🔍 Admin Check Email:', email);
+      const quary = { email }
+      const user = await usersCollection.findOne(quary);
+
+      console.log('🔍 User From DB:', user);
+
+      if (!user || user.role !== 'admin') {
+        return res.status(403).send({ message: 'forbeden acess' })
+      }
+      next()
+    }
 
     //  users
     app.post('/users', async (req, res) => {
@@ -107,7 +138,7 @@ async function run() {
 
     })
     //get all medicine
-    app.get('/medicines', async (req, res) => {
+    app.get('/medicines',  async (req, res) => {
       const result = await medicineCollection.find().toArray();
       res.send(result);
     })
@@ -134,11 +165,14 @@ async function run() {
     });
 
     //cart data get
-    app.get("/cart/:email", verifyFirBaseToken, verifyTokenEmail, async (req, res) => {
-      const userEmail = req.decoded.email;
+    app.get("/cart/:email", verifyFirBaseToken, async (req, res) => {
       const paramEmail = req.params.email;
+      const tokenEmail = req.decoded.email;
 
-    
+      if (paramEmail !== tokenEmail) {
+        return res.status(403).send({ message: "Forbidden: Email mismatch" });
+      }
+
       const result = await cartCollection.find({ email: paramEmail }).toArray();
       res.send(result);
     });
@@ -148,7 +182,7 @@ async function run() {
     app.delete("/cart/:id", async (req, res) => {
       const id = req.params.id;
 
-      // ✅ validate ObjectId
+
       if (!ObjectId.isValid(id)) {
         return res.status(400).send({ message: "Invalid ID format" });
       }
@@ -205,13 +239,14 @@ async function run() {
       res.send(result);
     })
     // get all user for admin
-    app.get('/all-user', async (req, res) => {
+    app.get('/all-user', verifyFirBaseToken, verifyAdmin, async (req, res) => {
+
 
       const result = await usersCollection.find().toArray();
       res.send(result);
     })
     // set the user update  role 
-    app.patch('/user/role/update/:email', async (req, res) => {
+    app.patch('/user/role/update/:email', verifyFirBaseToken, verifyAdmin, async (req, res) => {
       const email = req.params.email;
       const { role } = req.body;
       const filter = { email: email };
@@ -227,7 +262,7 @@ async function run() {
 
 
     //mange catagory admin
-    app.patch('/category/:id', async (req, res) => {
+    app.patch('/category/:id',  async (req, res) => {
       const id = req.params.id;
       const { category, image } = req.body;
       const filter = { _id: new ObjectId(id) }
@@ -247,7 +282,7 @@ async function run() {
       res.send(result)
     })
     //manage catagory medicine admin delete 
-    app.delete('/category/:id', async (req, res) => {
+    app.delete('/category/:id', verifyFirBaseToken, verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const filter = { _id: new ObjectId(id) };
       const result = await medicineCollection.deleteOne(filter);
@@ -255,12 +290,12 @@ async function run() {
 
     })
     // get all order payment data 
-    app.get('/orders', async (req, res) => {
+    app.get('/orders', verifyFirBaseToken, verifyAdmin, async (req, res) => {
       const result = await orderCollection.find().toArray();
       res.send(result)
     })
     // patch the payment status 
-    app.patch('/order/payment-status/:id', async (req, res) => {
+    app.patch('/order/payment-status/:id',  async (req, res) => {
       const id = req.params.id;
       const filter = { _id: new ObjectId(id) };
 
@@ -281,7 +316,7 @@ async function run() {
     });
 
     //get a manage medicine for seller
-    app.get('/medicines/seller/:email', async (req, res) => {
+    app.get('/medicines/seller/:email', verifyFirBaseToken, async (req, res) => {
       const email = req.params.email;
       const medicines = await medicineCollection.find({ "seller.email": email }).toArray();
       res.send(medicines);
@@ -304,7 +339,7 @@ async function run() {
 
     })
     // delete the medicine in seller dashboard
-    app.delete('/delete-medicine/:id', async (req, res) => {
+    app.delete('/delete-medicine/:id', verifyFirBaseToken, async (req, res) => {
       const id = req.params.id;
       const filter = { _id: new ObjectId(id) };
       const result = await medicineCollection.deleteOne(filter);
@@ -312,7 +347,7 @@ async function run() {
     })
 
     // post the ad data 
-    app.post("/advertisements", async (req, res) => {
+    app.post("/advertisements", verifyFirBaseToken, async (req, res) => {
       const { sellerEmail, image, description } = req.body;
 
       if (!sellerEmail || !image || !description) {
@@ -338,7 +373,7 @@ async function run() {
     })
 
     //admin dashboard ads data get
-    app.get('/advertisements', async (req, res) => {
+    app.get('/advertisements', verifyFirBaseToken, verifyAdmin, async (req, res) => {
       const result = await adCollection.find().toArray();
       res.send(result);
     });
@@ -391,7 +426,7 @@ async function run() {
     })
 
     //seles report for order get
-    app.get('/sales', async (req, res) => {
+    app.get('/sales', verifyFirBaseToken, verifyAdmin, async (req, res) => {
       const sales = await orderCollection.find().toArray();
       res.send(sales);
     });
@@ -472,7 +507,7 @@ async function run() {
 
     // user payment invoice get
     app.get('/order/:id', verifyFirBaseToken, async (req, res) => {
-      
+
       const id = req.params.id;
       const order = await orderCollection.findOne({ _id: new ObjectId(id) });
       res.send(order);

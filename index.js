@@ -347,7 +347,7 @@ async function run() {
     })
 
     // post the ad data 
-    app.post("/advertisements", verifyFirBaseToken, async (req, res) => {
+    app.post("/advertisements",  async (req, res) => {
       const { sellerEmail, image, description } = req.body;
 
       if (!sellerEmail || !image || !description) {

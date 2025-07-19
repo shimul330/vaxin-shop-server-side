@@ -6,7 +6,9 @@ require('dotenv').config();
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 const admin = require("firebase-admin");
-const serviceAccount = require("./vaxin-website-firebase-adminsdk.json");
+const decoded = Buffer.from(process.env.FB_SECRET_KEY, 'base64').toString('utf8')
+const serviceAccount = JSON.parse(decoded);
+
 
 const port = process.env.PORT || 3000;
 
@@ -41,7 +43,7 @@ admin.initializeApp({
 
 const verifyFirBaseToken = async (req, res, next) => {
   const authHeader = req.headers?.authorization;
-  console.log(authHeader)
+
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).send({ message: 'unauthorized access' })
@@ -52,31 +54,26 @@ const verifyFirBaseToken = async (req, res, next) => {
     const decoded = await admin.auth().verifyIdToken(token)
 
     req.decoded = decoded;
-    console.log('✅ Decoded Firebase Email:', req.decoded?.email);
+  
     next();
   }
   catch (error) {
-    console.error('❌ Firebase token verification failed:', error);
+   
     return res.status(401).send({ message: 'unauthorized access' })
   }
 
 
 }
 
-// const verifyTokenEmail = (req, res, next) => {
-//   if (req.query.email !== req.decoded.email) {
-//     return res.status(403).send({ message: 'Forbidden access' });
-//   }
-//   next();
-// }
+
 
 const verifyAdmin = async (req, res, next) => {
   const email = req.decoded.email;
-  console.log('🔍 Admin Check Email:', email);
+ 
   const quary = { email }
   const user = await usersCollection.findOne(quary);
 
-  console.log('🔍 User From DB:', user);
+
 
   if (!user || user.role !== 'admin') {
     return res.status(403).send({ message: 'forbeden acess' })
@@ -97,11 +94,11 @@ async function run() {
 
     const verifyAdmin = async (req, res, next) => {
       const email = req.decoded.email;
-      console.log('🔍 Admin Check Email:', email);
+     
       const quary = { email }
       const user = await usersCollection.findOne(quary);
 
-      console.log('🔍 User From DB:', user);
+
 
       if (!user || user.role !== 'admin') {
         return res.status(403).send({ message: 'forbeden acess' })
@@ -138,7 +135,7 @@ async function run() {
 
     })
     //get all medicine
-    app.get('/medicines',  async (req, res) => {
+    app.get('/medicines', async (req, res) => {
       const result = await medicineCollection.find().toArray();
       res.send(result);
     })
@@ -188,7 +185,7 @@ async function run() {
       }
 
       const query = { _id: new ObjectId(id) };
-      console.log("Delete query:", query);
+
 
       try {
         const result = await cartCollection.deleteOne(query);
@@ -199,7 +196,7 @@ async function run() {
 
         res.send({ message: "Deleted successfully", result });
       } catch (err) {
-        console.error("Delete error:", err);
+    
         res.status(500).send({ message: "Server error", error: err.message });
       }
     });
@@ -227,7 +224,7 @@ async function run() {
         res.send({ clientSecret: paymentIntent.client_secret });
 
       } catch (error) {
-        console.error(" Stripe Error:", error);
+   
         res.status(500).send({ message: error.message }); // 500, not 404
       }
 
@@ -262,7 +259,7 @@ async function run() {
 
 
     //mange catagory admin
-    app.patch('/category/:id',  async (req, res) => {
+    app.patch('/category/:id', async (req, res) => {
       const id = req.params.id;
       const { category, image } = req.body;
       const filter = { _id: new ObjectId(id) }
@@ -295,7 +292,7 @@ async function run() {
       res.send(result)
     })
     // patch the payment status 
-    app.patch('/order/payment-status/:id',  async (req, res) => {
+    app.patch('/order/payment-status/:id', async (req, res) => {
       const id = req.params.id;
       const filter = { _id: new ObjectId(id) };
 
@@ -347,7 +344,7 @@ async function run() {
     })
 
     // post the ad data 
-    app.post("/advertisements",  async (req, res) => {
+    app.post("/advertisements", async (req, res) => {
       const { sellerEmail, image, description } = req.body;
 
       if (!sellerEmail || !image || !description) {
@@ -519,7 +516,7 @@ async function run() {
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+  
   } finally {
 
     // await client.close();

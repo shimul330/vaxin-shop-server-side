@@ -84,7 +84,7 @@ const verifyAdmin = async (req, res, next) => {
 async function run() {
   try {
 
-    await client.connect();
+    // await client.connect();
 
     const usersCollection = client.db('vaxinDB').collection('users');
     const medicineCollection = client.db('vaxinDB').collection('medicines');
@@ -515,7 +515,7 @@ async function run() {
 
 
     // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
+    // await client.db("admin").command({ ping: 1 });
   
   } finally {
 
